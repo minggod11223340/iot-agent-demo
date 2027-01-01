@@ -1,6 +1,6 @@
 # IoT 智能监测 Agent Demo
 
-把 STM32 环境监测实训升级为 Agent 工具调用链路的最小可运行 Demo：传感器数据以 JSON 形式进入 Agent，Agent 依次调用阈值判断、分级决策、日志记录三个工具，输出报警建议。零第三方依赖，`python3 agent.py` 直接运行。
+把 STM32 环境监测实训升级为 Agent 工具调用链路的最小可运行 Demo：传感器数据以 JSON 形式进入 Agent，Agent 依次调用阈值判断、分级决策、日志记录三个工具，输出报警建议。C++17 实现，零第三方依赖，编译后直接运行。
 
 ## 项目背景
 
@@ -41,10 +41,10 @@ STM32 环境监测系统（AHT10 温湿度 + AP3216C 光照采集、阈值报警
 
 ## 运行方法
 
-环境：Python 3，无需安装任何第三方包。
+环境：支持 C++17 的编译器（如 g++），无需安装任何第三方库。
 
 ```bash
-python3 agent.py
+g++ -std=c++17 agent.cpp -o agent && ./agent
 ```
 
 运行后在终端打印 3 轮 JSON 结果，并在当前目录生成 `agent_log.jsonl` 日志文件（已加入 `.gitignore`，不提交到仓库）。
@@ -55,7 +55,7 @@ python3 agent.py
 
 ```json
 {
-  "time": "2027-01-01T17:07:23",
+  "time": "2027-01-01T18:40:08",
   "data": {
     "temp_c": 34.2,
     "humidity": 62.9,
@@ -67,7 +67,7 @@ python3 agent.py
   "action": "立即报警：蜂鸣器鸣叫 + 推送通知 + 检查火源"
 }
 {
-  "time": "2027-01-01T17:07:23",
+  "time": "2027-01-01T18:40:08",
   "data": {
     "temp_c": 28.3,
     "humidity": 41.9,
@@ -77,7 +77,7 @@ python3 agent.py
   "action": "环境正常，继续监测"
 }
 {
-  "time": "2027-01-01T17:07:23",
+  "time": "2027-01-01T18:40:08",
   "data": {
     "temp_c": 31.6,
     "humidity": 80.6,
@@ -92,17 +92,12 @@ python3 agent.py
 
 ## 接 STM32 串口（替换说明）
 
-STM32 端按行输出 JSON，例如 `{"temp_c": 31.6, "humidity": 80.6, "smoke_ppm": 180}`。上位机安装 pyserial 后，把 `read_sensor()` 换成串口读取即可，其余工具不用改：
+STM32 端按行输出 JSON，例如 `{"temp_c": 31.6, "humidity": 80.6, "smoke_ppm": 180}`。上位机把 `read_sensor()` 换成串口读取即可，其余工具不用改，思路如下：
 
-```python
-import serial, json
-
-ser = serial.Serial("COM3", 115200, timeout=2)  # 串口号按实际修改，Linux 下如 /dev/ttyUSB0
-
-def read_sensor():
-    line = ser.readline().decode("utf-8", errors="ignore").strip()
-    return json.loads(line)
-```
+1. 打开串口（Windows 用 CreateFile 打开 COM 口，Linux 打开 `/dev/ttyUSB0`），波特率与 STM32 端一致，如 115200。
+2. 按行读取一帧 JSON 字符串（以换行符为帧尾）。
+3. 解析 JSON：字段固定时可按关键字查找数字填入 `SensorData` 结构体；字段变多时再引入 JSON 解析库。
+4. 解析失败的帧直接丢弃，等待下一帧，避免脏数据触发误报警。
 
 注意：真实传感器字段按硬件实际输出调整（如光照 `lux`），同时在 `check_thresholds()` 里增删对应阈值判断。
 
@@ -115,5 +110,5 @@ def read_sensor():
 
 ## 文件说明
 
-- `agent.py`：全部实现，零依赖
+- `agent.cpp`：全部实现，C++17 零依赖
 - `agent_log.jsonl`：运行时生成的日志（不提交）
